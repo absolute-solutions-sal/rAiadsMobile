@@ -1,5 +1,5 @@
-// The root: Redux (who is signed in), React Query (server data), safe areas, and the sign-in gate. Signed-out viewers
-// only reach (auth): sign in, sign up. Signed-in viewers only reach (app): the ads.
+// The root: Redux (session + appearance), React Query (server data), the rAiads theme, safe areas, and the sign-in
+// gate. Signed-out viewers only reach (auth): sign in, sign up. Signed-in viewers only reach (app): the tabs.
 import '../global.css';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Stack } from 'expo-router';
@@ -10,11 +10,13 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Provider } from 'react-redux';
 import { restoreSession } from '@/features/auth';
 import { store, useAppSelector } from '@/store';
+import ThemeProvider, { useTheme } from '@/theme/ThemeProvider';
 
 void SplashScreen.preventAutoHideAsync();
 
 function Gate() {
   const status = useAppSelector((s) => s.auth.status);
+  const { scheme, colors } = useTheme();
   useEffect(() => {
     void restoreSession();
   }, []);
@@ -23,14 +25,17 @@ function Gate() {
   }, [status]);
   if (status === 'restoring') return null;
   return (
-    <Stack screenOptions={{ headerShown: false }}>
-      <Stack.Protected guard={status === 'signedIn'}>
-        <Stack.Screen name="(app)" />
-      </Stack.Protected>
-      <Stack.Protected guard={status === 'signedOut'}>
-        <Stack.Screen name="(auth)" />
-      </Stack.Protected>
-    </Stack>
+    <>
+      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
+        <Stack.Protected guard={status === 'signedIn'}>
+          <Stack.Screen name="(app)" />
+        </Stack.Protected>
+        <Stack.Protected guard={status === 'signedOut'}>
+          <Stack.Screen name="(auth)" />
+        </Stack.Protected>
+      </Stack>
+    </>
   );
 }
 
@@ -40,8 +45,9 @@ export default function RootLayout() {
     <Provider store={store}>
       <QueryClientProvider client={queryClient}>
         <SafeAreaProvider>
-          <StatusBar style="dark" />
-          <Gate />
+          <ThemeProvider>
+            <Gate />
+          </ThemeProvider>
         </SafeAreaProvider>
       </QueryClientProvider>
     </Provider>

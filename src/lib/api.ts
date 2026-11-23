@@ -97,4 +97,6 @@ export const mainApi = {
 export const authApi = {
   post: <T>(path: string, body?: unknown) => request<T>(AUTH_API_URL, 'POST', path, { body: body ?? {}, auth: false }),
   get: <T>(path: string) => request<T>(AUTH_API_URL, 'GET', path, { auth: true }),
+  // Signed-in calls to the authServer (identity check)
+  postAuthed: <T>(path: string, body?: unknown) => request<T>(AUTH_API_URL, 'POST', path, { body: body ?? {}, auth: true }),
 };

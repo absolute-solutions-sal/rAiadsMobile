@@ -3,11 +3,25 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as Crypto from 'expo-crypto';
 import { mainApi } from '@/lib/api';
-import type { CompleteViewResponse, StartViewResponse, WatchAdsResponse } from '@/types/api';
+import type { CompleteViewResponse, MyCashout, MyCashouts, StartViewResponse, WatchAdsResponse, WatchHistoryResponse, WatchSummary } from '@/types/api';
 
 export const viewerKey = ['viewer'] as const;
 
+export const useSummary = () => useQuery({ queryKey: [...viewerKey, 'summary'], queryFn: () => mainApi.get<WatchSummary>('/api/watch/summary') });
+
 export const useWatchAds = () => useQuery({ queryKey: [...viewerKey, 'ads'], queryFn: () => mainApi.get<WatchAdsResponse>('/api/watch/ads?limit=50') });
+
+export const useHistory = () => useQuery({ queryKey: [...viewerKey, 'history'], queryFn: () => mainApi.get<WatchHistoryResponse>('/api/watch/history?limit=50') });
+
+export const useCashouts = () => useQuery({ queryKey: [...viewerKey, 'cashouts'], queryFn: () => mainApi.get<MyCashouts>('/api/cashouts/mine') });
+
+export function useRequestCashout() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (points?: string) => mainApi.post<{ message: string; request: MyCashout }>('/api/cashouts', points ? { points } : {}),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: viewerKey }),
+  });
+}
 
 // Starts a view: the server starts its clock and fixes the reward
 export const useStartView = () => useMutation({ mutationFn: (adId: string) => mainApi.post<StartViewResponse>(`/api/watch/ads/${adId}/start`) });
