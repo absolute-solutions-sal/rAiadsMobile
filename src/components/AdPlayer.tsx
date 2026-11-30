@@ -11,7 +11,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Modal, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCameraDevice, useCameraPermission } from 'react-native-vision-camera';
-import { Camera } from 'react-native-vision-camera-face-detector';
+import { FaceCamera } from '@/components/FaceCamera';
 import { AWAY_MESSAGES, useAttention } from '@/features/attention';
 import { newIdempotencyKey, useCompleteView, useStartView } from '@/features/viewer';
 import { ApiError, errorMessage } from '@/lib/api';
@@ -24,6 +24,7 @@ import { Button, Notice } from './ui';
 import VideoThumb from './VideoThumb';
 
 type Phase = 'starting' | 'playing' | 'finishing' | 'done' | 'failed';
+
 
 export default function AdPlayer({ ad, onClose }: { ad: WatchAd; onClose: () => void }) {
   const start = useStartView();
@@ -41,7 +42,7 @@ export default function AdPlayer({ ad, onClose }: { ad: WatchAd; onClose: () => 
   // The camera is ready once allowed and the front camera is found (the list can take a moment)
   const cameraReady = hasPermission && frontCamera !== undefined;
   const checking = cameraReady && (phase === 'starting' || phase === 'playing');
-  const { watching, reason, onFaces } = useAttention(checking);
+  const { watching, reason, onFaces, debug } = useAttention(checking);
 
   const player = useVideoPlayer(null, (p) => {
     p.loop = false;
@@ -52,6 +53,7 @@ export default function AdPlayer({ ad, onClose }: { ad: WatchAd; onClose: () => 
     setMessage(text);
     setPhase('failed');
   }
+  const onCameraError = (error: Error) => fail(`The camera stopped: ${error.message}`);
 
   // 0. The camera first: no camera, no ad (every view is checked)
   useEffect(() => {
@@ -253,20 +255,13 @@ export default function AdPlayer({ ad, onClose }: { ad: WatchAd; onClose: () => 
           {/* The front camera, small in a corner so the viewer sees it's on (above the dark cover). Only while the ad runs. */}
           {checking && frontCamera ? (
             <View className="absolute bottom-20 right-4 h-28 w-20 overflow-hidden rounded-2xl border-2" style={{ borderColor: watching ? c.success : c.warning }}>
-              <Camera
-                style={{ flex: 1 }}
-                device={frontCamera}
-                isActive={checking}
-                cameraFacing="front"
-                performanceMode="fast"
-                runClassifications
-                runLandmarks={false}
-                runContours={false}
-                trackingEnabled
-                minFaceSize={0.15}
-                onFacesDetected={onFaces}
-                onError={(error) => fail(`The camera stopped: ${error.message}`)}
-              />
+              <FaceCamera device={frontCamera} isActive={checking} onFaces={onFaces} onError={onCameraError} />
+            </View>
+          ) : null}
+          {/* Development builds only: what the face check sees */}
+          {__DEV__ && checking && debug ? (
+            <View className="absolute bottom-20 right-28 rounded-lg bg-black/70 px-2 py-1">
+              <Text className="font-mono text-[10px] leading-4 text-white">{debug}</Text>
             </View>
           ) : null}
         </SafeAreaView>

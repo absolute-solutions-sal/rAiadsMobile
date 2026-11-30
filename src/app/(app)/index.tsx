@@ -6,13 +6,16 @@ import { Badge, Button, Card, Empty, IconChip, Loading, Logo, Notice, Screen, St
 import { IDENTITY, ViewRow } from '@/components/viewerBits';
 import { useSummary } from '@/features/viewer';
 import { errorMessage } from '@/lib/api';
+import { useRefreshOnFocus } from '@/lib/refresh';
 import { formatPoints, formatSeconds } from '@/lib/format';
 import { useAppSelector } from '@/store';
 import VideoThumb from '@/components/VideoThumb';
+import ActivityChart from '@/components/ActivityChart';
 
 export default function HomeScreen() {
   const viewer = useAppSelector((s) => s.auth.viewer);
   const { data, isPending, error, refetch, isRefetching } = useSummary();
+  useRefreshOnFocus(refetch);
 
   return (
     <Screen refreshing={isRefetching} onRefresh={() => void refetch()}>
@@ -103,6 +106,8 @@ export default function HomeScreen() {
               </Empty>
             )}
           </Card>
+
+          {data.activity ? <ActivityChart activity={data.activity} /> : null}
 
           <Card title="Your last views" right={data.recent_views.length ? <Text onPress={() => router.push('/earnings')} className="text-sm font-semibold text-primary">See all</Text> : undefined}>
             {data.recent_views.length === 0 ? (

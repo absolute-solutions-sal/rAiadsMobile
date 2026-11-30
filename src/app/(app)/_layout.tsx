@@ -1,6 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
 import type { ComponentProps } from 'react';
+import AddPhoneGate from '@/components/AddPhoneGate';
+import { useAppSelector } from '@/store';
 import { useTheme } from '@/theme/ThemeProvider';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
@@ -12,9 +14,12 @@ const icon = (name: IconName, outline: IconName) => {
   return TabIcon;
 };
 
-// Signed-in viewers: the five tabs of the viewer portal (product owner, Nov 2026), in the rAiads colours
+// Signed-in viewers: the five tabs of the viewer portal (product owner, Nov 2026), in the rAiads colours.
+// No verified mobile number yet (accounts made before the rule) -> the "Add your mobile number" step first.
 export default function AppLayout() {
   const { colors } = useTheme();
+  const viewer = useAppSelector((s) => s.auth.viewer);
+  if (viewer && !viewer.phone_verified) return <AddPhoneGate />;
   return (
     <Tabs
       screenOptions={{

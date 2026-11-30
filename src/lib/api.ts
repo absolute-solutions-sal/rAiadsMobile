@@ -43,10 +43,13 @@ export const setSignedOutHandler = (handler: () => void) => {
 
 async function send(base: string, method: Method, path: string, options: Options, token: string | null) {
   const headers: Record<string, string> = { Accept: 'application/json', ...(await deviceHeaders()) };
-  if (options.body !== undefined) headers['Content-Type'] = 'application/json';
+  // A FormData body (photo upload) sets its own multipart Content-Type with the boundary
+  const isForm = options.body instanceof FormData;
+  if (options.body !== undefined && !isForm) headers['Content-Type'] = 'application/json';
   if (token) headers.Authorization = `Bearer ${token}`;
   Object.assign(headers, options.headers);
-  return fetch(`${base}${path}`, { method, headers, body: options.body === undefined ? undefined : JSON.stringify(options.body) });
+  const body = options.body === undefined ? undefined : isForm ? (options.body as FormData) : JSON.stringify(options.body);
+  return fetch(`${base}${path}`, { method, headers, body });
 }
 
 async function read<T>(response: Response): Promise<T> {
@@ -56,19 +59,23 @@ async function read<T>(response: Response): Promise<T> {
 }
 
 // New tokens from the refresh token. One refresh at a time: requests that fail together wait for the same one.
-let refreshing: Promise<boolean> | null = null;
-export function refreshTokens(): Promise<boolean> {
-  refreshing ??= (async () => {
+// 'rejected' = the authServer said no (expired, revoked, reused): sign out. 'offline' = no answer, or the server is
+// down (5xx): KEEP the saved login, so a bad connection never signs the viewer out (security review, 2026-11-30).
+export type RefreshResult = 'ok' | 'rejected' | 'offline';
+let refreshing: Promise<RefreshResult> | null = null;
+export function refreshTokens(): Promise<RefreshResult> {
+  refreshing ??= (async (): Promise<RefreshResult> => {
     const refresh = await tokens.refreshToken();
-    if (!refresh) return false;
+    if (!refresh) return 'rejected';
     try {
       const response = await send(AUTH_API_URL, 'POST', '/api/auth/refresh', { body: { refresh_token: refresh } }, null);
-      if (!response.ok) return false;
+      if (response.status >= 500) return 'offline';
+      if (!response.ok) return 'rejected';
       const data = (await response.json()) as { access_token: string; refresh_token: string };
       await tokens.save(data.access_token, data.refresh_token);
-      return true;
+      return 'ok';
     } catch {
-      return false;
+      return 'offline';
     }
   })().finally(() => {
     refreshing = null;
@@ -80,7 +87,9 @@ async function request<T>(base: string, method: Method, path: string, options: O
   const useAuth = options.auth ?? base === MAIN_API_URL;
   const first = await send(base, method, path, options, useAuth ? await tokens.accessToken() : null);
   if (first.status !== 401 || !useAuth) return read<T>(first);
-  if (!(await refreshTokens())) {
+  const refreshed = await refreshTokens();
+  if (refreshed === 'offline') throw new Error('offline'); // shown as "Can't reach rAiads"; the login is kept
+  if (refreshed === 'rejected') {
     await tokens.clear();
     onSignedOut?.();
     return read<T>(first);
@@ -96,7 +105,9 @@ export const mainApi = {
 
 export const authApi = {
   post: <T>(path: string, body?: unknown) => request<T>(AUTH_API_URL, 'POST', path, { body: body ?? {}, auth: false }),
-  get: <T>(path: string) => request<T>(AUTH_API_URL, 'GET', path, { auth: true }),
+  get: <T>(path: string, auth = true) => request<T>(AUTH_API_URL, 'GET', path, { auth }),
   // Signed-in calls to the authServer (identity check)
   postAuthed: <T>(path: string, body?: unknown) => request<T>(AUTH_API_URL, 'POST', path, { body: body ?? {}, auth: true }),
+  // Signed-in multipart upload (identity photos)
+  upload: <T>(path: string, form: FormData) => request<T>(AUTH_API_URL, 'POST', path, { body: form, auth: true }),
 };

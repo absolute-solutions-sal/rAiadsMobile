@@ -5,6 +5,8 @@ export interface Viewer {
   id: string
   email: string
   username: string
+  phone_number: string | null // E.164 (+9613123456); null only for accounts made before the rule
+  phone_verified: boolean // proved with an SMS code
   is_active: boolean
   advertiser_id: string | null
   last_login_at: string | null
@@ -27,7 +29,7 @@ export interface Pagination {
   totalPages: number
 }
 
-export type BlockedReason = 'identity' | 'vpn' | 'daily_limit' | null
+export type BlockedReason = 'phone' | 'identity' | 'vpn' | 'daily_limit' | null // phone: no verified mobile number yet
 
 export interface WatchAd {
   id: string
@@ -84,6 +86,18 @@ export interface WatchSummary {
   views: { last_7_days: number; last_30_days: number; total: number }
   identity_status: IdentityStatus
   recent_views: { id: string; ad_title: string; company_name: string; reward_amount: string; watched_at: string; payment_status: ViewPaymentStatus }[]
+  activity?: DailyActivity // since 2026-11-30; optional so an older server still works
+}
+
+// The viewer's last 30 days, day by day (server: getDailyActivity in services/adViews.ts). change_percent is against
+// the 30 days before; null when there's nothing to compare with.
+export interface DailyActivity {
+  days: number
+  series: { day: string; axis: string; long: string; views: number; points: string }[]
+  views: number
+  points: string
+  previous: { views: number; points: string }
+  change_percent: { views: number | null; points: number | null }
 }
 
 // GET /api/watch/history (main server)
@@ -103,7 +117,7 @@ export interface WatchHistoryResponse {
   pagination: Pagination
 }
 
-// GET /api/cashouts/mine (main server): points -> money, approved by the viewer's advertiser
+// GET /api/cashouts/mine (main server): points -> money, approved by a rAiads super admin
 export type CashoutStatus = 'pending' | 'approved' | 'rejected'
 export interface MyCashout {
   id: string
@@ -123,7 +137,8 @@ export interface MyCashouts {
   can_request: boolean
   note: string
   pending: MyCashout | null
-  requests: MyCashout[]
+  requests: MyCashout[] // one page, newest first
+  pagination: Pagination
 }
 
 // GET /api/verifications/me (authServer): the viewer's identity check
@@ -142,6 +157,29 @@ export interface MyIdentity {
   can_submit: boolean // no request yet, or asked to check again
   method: 'didit' | 'upload'
   check: { url: string; status: string; started_at: string } | null // an unfinished Didit check to continue
+  provider_note: string | null // "Your ID is checked by Didit..." (comes with /me: one call)
+  document_types: DocumentTypeOption[] // for the photo form (method "upload")
+  max_file_mb: number
+}
+export interface DocumentTypeOption {
+  value: 'national_id' | 'passport'
+  label: string
+  needs_back: boolean // a national ID needs both sides, a passport one photo
+}
+// POST /api/verifications/me (multipart): what the viewer types; the photos go as files
+export interface IdentityUploadInput {
+  full_name: string
+  date_of_birth: string // YYYY-MM-DD
+  nationality: string
+  document_type: DocumentTypeOption['value']
+  document_number: string
+  front: PickedPhoto | null
+  back: PickedPhoto | null
+}
+export interface PickedPhoto {
+  uri: string
+  mimeType: string
+  fileName: string
 }
 export interface IdentityOptions {
   method: 'didit' | 'upload'

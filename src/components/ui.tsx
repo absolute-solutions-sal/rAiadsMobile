@@ -1,7 +1,7 @@
 // Shared building blocks. Every screen uses these instead of styling its own buttons, fields and cards. Colours come
 // from the rAiads theme only (Tailwind tokens, or useTheme().colors for icons), so light and dark both work.
 import { Ionicons } from '@expo/vector-icons';
-import { useState, type ComponentProps, type ReactNode } from 'react';
+import { useState, type ComponentProps, type ComponentRef, type ReactNode, type RefObject } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, TextInput, View, type TextInputProps } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -24,13 +24,27 @@ export function Logo({ size = 'md' }: { size?: 'md' | 'lg' }) {
   );
 }
 
-// A screen: safe area, scrolling, pull to refresh when onRefresh is given
-export function Screen({ children, scroll = true, refreshing = false, onRefresh }: { children: ReactNode; scroll?: boolean; refreshing?: boolean; onRefresh?: () => void }) {
+// A screen: safe area, scrolling, pull to refresh when onRefresh is given. scrollRef lets a form scroll back to the
+// top to show the server's message.
+export function Screen({
+  children,
+  scroll = true,
+  refreshing = false,
+  onRefresh,
+  scrollRef,
+}: {
+  children: ReactNode;
+  scroll?: boolean;
+  refreshing?: boolean;
+  onRefresh?: () => void;
+  scrollRef?: RefObject<ComponentRef<typeof ScrollView> | null>;
+}) {
   const { colors } = useTheme();
   return (
     <SafeAreaView edges={['top']} className="flex-1 bg-bg">
       {scroll ? (
         <ScrollView
+          ref={scrollRef}
           contentContainerClassName="gap-4 px-4 pb-12 pt-3"
           keyboardShouldPersistTaps="handled"
           refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]} progressBackgroundColor={colors.surface} /> : undefined}
@@ -89,8 +103,10 @@ export function IconChip({ icon, tone = 'primary', size = 'md' }: { icon: IconNa
 export function StatTile({ label, value, detail, icon }: { label: string; value: string; detail?: string; icon: IconName }) {
   return (
     <View className="min-w-[46%] flex-1 gap-3 rounded-2xl border border-border bg-surface p-4">
-      <View className="flex-row items-center justify-between">
-        <Text className="text-xs font-medium uppercase tracking-wide text-text-muted">{label}</Text>
+      <View className="flex-row items-start justify-between gap-2">
+        <Text numberOfLines={2} className="flex-1 pt-1 text-xs font-medium uppercase tracking-wide text-text-muted">
+          {label}
+        </Text>
         <IconChip icon={icon} size="sm" />
       </View>
       <View>
@@ -102,14 +118,16 @@ export function StatTile({ label, value, detail, icon }: { label: string; value:
 }
 
 // primary: blue, the usual action. accent: the website's signature red, for THE main action of a screen.
-type ButtonVariant = 'primary' | 'accent' | 'secondary' | 'ghost';
+// danger: deleting (never the same look as the red accent)
+type ButtonVariant = 'primary' | 'accent' | 'secondary' | 'ghost' | 'danger';
 const BUTTON: Record<ButtonVariant, { box: string; text: string; ink: ColorKey }> = {
   primary: { box: 'bg-primary active:bg-primary-hover', text: 'text-primary-fg', ink: 'primary-fg' },
   accent: { box: 'bg-accent active:bg-accent-hover', text: 'text-accent-fg', ink: 'accent-fg' },
   secondary: { box: 'border border-border-strong bg-surface active:bg-surface-muted', text: 'text-text', ink: 'text' },
   ghost: { box: 'active:bg-surface-muted', text: 'text-primary', ink: 'primary' },
+  danger: { box: 'border border-danger bg-danger-soft active:opacity-80', text: 'text-danger', ink: 'danger' },
 };
-type ColorKey = 'primary-fg' | 'accent-fg' | 'text' | 'primary';
+type ColorKey = 'primary-fg' | 'accent-fg' | 'text' | 'primary' | 'danger';
 
 export function Button({ children, onPress, loading, disabled, variant = 'primary', icon }: { children: ReactNode; onPress?: () => void; loading?: boolean; disabled?: boolean; variant?: ButtonVariant; icon?: IconName }) {
   const { colors } = useTheme();
@@ -130,7 +148,16 @@ export function Button({ children, onPress, loading, disabled, variant = 'primar
   );
 }
 
-export function Field({ label, error, hint, icon, onFocus, onBlur, ...input }: TextInputProps & { label: string; error?: string; hint?: string; icon?: IconName }) {
+export function Field({
+  label,
+  error,
+  hint,
+  icon,
+  right,
+  onFocus,
+  onBlur,
+  ...input
+}: TextInputProps & { label: string; error?: string; hint?: string; icon?: IconName; right?: ReactNode }) {
   const { colors } = useTheme();
   const [focused, setFocused] = useState(false);
   const border = error ? 'border-danger' : focused ? 'border-primary' : 'border-border-strong';
@@ -154,9 +181,30 @@ export function Field({ label, error, hint, icon, onFocus, onBlur, ...input }: T
           }}
           {...input}
         />
+        {right}
       </View>
       {error ? <Text className="text-xs text-danger">{error}</Text> : hint ? <Text className="text-xs text-text-muted">{hint}</Text> : null}
     </View>
+  );
+}
+
+// A password with a show / hide eye
+export function PasswordField(props: Omit<TextInputProps, 'secureTextEntry'> & { label: string; error?: string; hint?: string }) {
+  const { colors } = useTheme();
+  const [shown, setShown] = useState(false);
+  return (
+    <Field
+      icon="lock-closed-outline"
+      autoCapitalize="none"
+      autoCorrect={false}
+      {...props}
+      secureTextEntry={!shown}
+      right={
+        <Pressable accessibilityRole="button" accessibilityLabel={shown ? 'Hide password' : 'Show password'} hitSlop={10} onPress={() => setShown((v) => !v)} className="p-1">
+          <Ionicons name={shown ? 'eye-off-outline' : 'eye-outline'} size={20} color={colors['text-muted']} />
+        </Pressable>
+      }
+    />
   );
 }
 
@@ -233,5 +281,15 @@ export function Segmented<T extends string>({ value, options, onChange }: { valu
         );
       })}
     </View>
+  );
+}
+
+// The end of a paged list: "Load more" while the server has more (useInfiniteQuery's hasNextPage / fetchNextPage)
+export function LoadMore({ hasMore, loading, onPress }: { hasMore: boolean | undefined; loading: boolean; onPress: () => void }) {
+  if (!hasMore) return null;
+  return (
+    <Button variant="ghost" icon="chevron-down" loading={loading} onPress={onPress}>
+      Load more
+    </Button>
   );
 }

@@ -1,10 +1,12 @@
-// Identity: national ID or passport + a live selfie, checked by Didit on its own page (opened in the app). The server
-// decides the result; this screen only shows it. One ID = one account (the server refuses an ID or face that is
+// Identity: the server says how (`method`). "upload" (Didit switched off, Nov 2026): photos of the national ID or
+// passport, approved by a person (IdentityUploadForm). "didit": ID + live selfie on Didit's page. The server decides
+// the result; this screen only shows it. One ID = one account (the server refuses an ID or face that is
 // already used by another account).
 import { Text, View } from 'react-native';
 import { Badge, Button, Card, IconChip, Loading, Notice, Screen, Title } from '@/components/ui';
+import IdentityUploadForm from '@/components/IdentityUploadForm';
 import { IDENTITY } from '@/components/viewerBits';
-import { useIdentity, useIdentityCheck, useIdentityOptions } from '@/features/identity';
+import { useIdentity, useIdentityCheck } from '@/features/identity';
 import { errorMessage } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 
@@ -21,7 +23,6 @@ function Step({ n, text }: { n: number; text: string }) {
 
 export default function IdentityScreen() {
   const { data, isPending, error, refetch, isRefetching } = useIdentity();
-  const options = useIdentityOptions();
   const check = useIdentityCheck();
   const status = data?.verification?.status ?? 'not_submitted';
 
@@ -41,11 +42,11 @@ export default function IdentityScreen() {
                 <Text className="flex-1 text-sm text-text">You’re verified{data.verification?.reviewed_at ? ` since ${formatDateTime(data.verification.reviewed_at)}` : ''}. Nothing else to do.</Text>
               </View>
             ) : status === 'pending' ? (
-              <Text className="text-sm text-text">Your check is being reviewed. You’ll be able to watch as soon as it’s approved. Pull down to refresh.</Text>
+              <Text className="text-sm text-text">Your ID is being reviewed by a person. You’ll be able to watch as soon as it’s approved. Pull down to refresh.</Text>
             ) : status === 'rejected' ? (
               <Text className="text-sm text-text">Your identity was rejected, so this account can’t watch ads.</Text>
             ) : status === 'reupload_requested' ? (
-              <Text className="text-sm text-text">Your last check didn’t pass. Please check again.</Text>
+              <Text className="text-sm text-text">Your last check didn’t pass. Please send your ID again.</Text>
             ) : (
               <Text className="text-sm text-text">You haven’t verified your identity yet.</Text>
             )}
@@ -64,7 +65,7 @@ export default function IdentityScreen() {
                   <Step n={2} text="Photograph your ID: both sides of an ID card, or the photo page of a passport." />
                   <Step n={3} text="Take a short live selfie so we know it's really you." />
                   <Text className="text-xs text-text-muted">
-                    {options.data?.provider_note ?? 'Your ID is checked by Didit, our verification partner.'} One ID can only be used by one rAiads account.
+                    {data.provider_note ?? 'Your ID is checked by Didit, our verification partner.'} One ID can only be used by one rAiads account.
                   </Text>
                   {check.isError ? <Notice message={errorMessage(check.error)} /> : null}
                   {check.data === 'closed' ? <Notice tone="info" message="Closed before the end. Your result shows here once the check is done; pull down to refresh." /> : null}
@@ -74,7 +75,7 @@ export default function IdentityScreen() {
                 </View>
               </Card>
             ) : (
-              <Notice tone="info" message="Automatic checks aren't switched on yet. Verify your identity on the rAiads website for now." />
+              <IdentityUploadForm identity={data} />
             )
           ) : null}
         </>

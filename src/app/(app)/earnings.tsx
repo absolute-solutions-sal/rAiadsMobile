@@ -1,8 +1,8 @@
-// Points, cash-outs (points -> money from 100 points, approved by the viewer's advertiser) and every video watched in
+// Points, cash-outs (points -> money from 100 points, approved by a rAiads super admin) and every video watched in
 // the last month. The server checks every amount.
 import { useState } from 'react';
 import { Text, View } from 'react-native';
-import { Badge, Button, Card, Empty, Field, Loading, Notice, Screen, StatTile, Title } from '@/components/ui';
+import { Badge, Button, Card, Empty, Field, LoadMore, Loading, Notice, Screen, StatTile, Title } from '@/components/ui';
 import { ViewRow } from '@/components/viewerBits';
 import { useCashouts, useHistory, useRequestCashout } from '@/features/viewer';
 import { errorMessage, fieldErrors } from '@/lib/api';
@@ -11,7 +11,7 @@ import { formatDateTime, formatPoints, formatUsd } from '@/lib/format';
 const CASHOUT_TONE = { pending: 'warning', approved: 'success', rejected: 'danger' } as const;
 
 function CashOut() {
-  const { data, isPending, error } = useCashouts();
+  const { data, isPending, error, hasNextPage, fetchNextPage, isFetchingNextPage } = useCashouts();
   const ask = useRequestCashout();
   const [points, setPoints] = useState('');
   const [done, setDone] = useState<string | null>(null);
@@ -68,6 +68,7 @@ function CashOut() {
             <Badge tone={CASHOUT_TONE[r.status]}>{r.status_label}</Badge>
           </View>
         ))}
+        <LoadMore hasMore={hasNextPage} loading={isFetchingNextPage} onPress={() => void fetchNextPage()} />
       </View>
     </Card>
   );
@@ -104,6 +105,7 @@ export default function EarningsScreen() {
             {history.data.views.map((v) => (
               <ViewRow key={v.id} title={v.ad_title} company={v.company_name} at={v.watched_at} points={v.reward_amount} status={v.payment_status} />
             ))}
+            <LoadMore hasMore={history.hasNextPage} loading={history.isFetchingNextPage} onPress={() => void history.fetchNextPage()} />
           </View>
         )}
       </Card>

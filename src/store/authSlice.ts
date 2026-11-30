@@ -2,7 +2,8 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import type { Viewer } from '@/types/api';
 
-export type AuthStatus = 'restoring' | 'signedOut' | 'signedIn';
+// offline: a saved login exists but the servers couldn't be reached at start (the login is kept; "Try again")
+export type AuthStatus = 'restoring' | 'offline' | 'signedOut' | 'signedIn';
 
 interface AuthState {
   status: AuthStatus;
@@ -19,6 +20,12 @@ const authSlice = createSlice({
       state.status = 'signedIn';
       state.viewer = action.payload;
     },
+    restoring(state) {
+      state.status = 'restoring';
+    },
+    offline(state) {
+      state.status = 'offline';
+    },
     signedOut(state) {
       state.status = 'signedOut';
       state.viewer = null;
@@ -26,5 +33,5 @@ const authSlice = createSlice({
   },
 });
 
-export const { signedIn, signedOut } = authSlice.actions;
+export const { signedIn, signedOut, restoring, offline } = authSlice.actions;
 export default authSlice.reducer;

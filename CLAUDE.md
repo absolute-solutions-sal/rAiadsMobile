@@ -26,6 +26,9 @@ servers.** The app only shows what they answer, sends what the viewer typed, and
   `nativewind-env.d.ts` (types + `declare module "*.css"`). `src/global.css` is imported once in `src/app/_layout.tsx`.
 - **React Query** (`@tanstack/react-query`) for all server data. **Redux Toolkit** (`src/store/`) only for the session
   (`auth` slice: `restoring` | `signedOut` | `signedIn`, and the viewer).
+  Freshness (`src/lib/refresh.ts`): `setupAppFocus()` (root layout) makes returning to the app a React Query focus;
+  `useRefreshOnFocus(refetch)` reloads a tab when it's opened again (Home, Watch); the ad list also refreshes every 30 s
+  while the app is open (`useWatchAds` refetchInterval). Pull down still refreshes any screen.
 - `expo-secure-store` (tokens, device id), `expo-crypto` (device id, Idempotency-Keys), `@expo/vector-icons` (Ionicons),
   `expo-video` (the ad player; `useVideoPlayer`, `VideoView`, `useEventListener` from `expo`).
 - Attention check: `react-native-vision-camera` 5 (+ `react-native-nitro-modules`, `react-native-nitro-image`,
@@ -38,25 +41,48 @@ servers.** The app only shows what they answer, sends what the viewer typed, and
 
 ```
 src/app/_layout.tsx        providers (Redux, React Query, safe area) + the sign-in gate (Stack.Protected)
-src/app/(auth)/index.tsx   Sign in            src/app/(auth)/sign-up.tsx   Sign up
-src/app/(app)/_layout.tsx  the five tabs (expo-router Tabs, Ionicons)
+src/app/(auth)/index.tsx   Sign in (PasswordField with show/hide). "Create an account" is a real Button (router.push),
+                           shown ONLY when GET /api/auth/sign-up-check says can_sign_up (useSignUpCheck); otherwise its
+                           message (a phone with a verified account can't sign up again: only new people)
+src/app/(auth)/sign-up.tsx Sign up (redesigned 2026-11-30): back button + logo, "one person, one account" banner, step
+                           cards (1 About you: username, email, mobile; 2 Password with show/hide; 3 advertiser code,
+                           opened by "I have an advertiser code"), Create account, Sign in. Any refusal scrolls to the top
+                           and shows a summary (field errors used to sit below the fold, so it looked like nothing
+                           happened). Not allowed on this phone (check or 403 SIGN_UP_NOT_ALLOWED) -> "You already have
+                           an account" card + Go to sign in
+src/app/(app)/_layout.tsx  the five tabs (expo-router Tabs, Ionicons); while viewer.phone_verified is false it shows
+                           components/AddPhoneGate.tsx instead (number + SMS code -> POST /api/account/phone, then
+                           signedIn(viewer) opens the tabs; Sign out button). Server also blocks watching (reason phone)
 src/app/(app)/index.tsx    Home (GET /api/watch/summary): blocked notice, verify-identity card, tiles, next ad, last views
+                           (since 2026-11-30 the summary also has `activity`: views + points per day, last 30 days, and the
+                           change vs the 30 days before), shown by components/ActivityChart.tsx between Next for you and Your last views:
+                           two totals (videos / points, tap to switch) and 30 columns drawn with plain Views, tap a
+                           column for that day. No chart library. `activity` is optional in the type (older servers)
 src/app/(app)/watch.tsx    Watch ads (GET /api/watch/ads), pull to refresh; tap an ad to play it
 src/app/(app)/earnings.tsx Earnings: balance, cash-out (GET/POST /api/cashouts[/mine]), last month's views
-src/app/(app)/identity.tsx Identity: status, Didit check (ID or passport + live selfie)
+src/app/(app)/identity.tsx Identity: status; method upload -> IdentityUploadForm, method didit -> Didit check
+src/components/IdentityUploadForm.tsx  photo upload (Didit off, Nov 2026): type (national ID / passport from
+                           /me document_types), name, birth date, nationality, number, front (+ back for an ID) by
+                           camera or gallery (expo-image-picker, quality 0.7) -> multipart POST /api/verifications/me
+                           (authApi.upload). A person approves it. 409 errors.document_number = ID used by another account
 src/app/(app)/account.tsx  Account details and Sign out
 src/components/viewerBits.tsx  PaymentBadge, ViewRow, IDENTITY status labels
 src/components/VideoThumb.tsx   the video's own picture (ad.thumbnail_src from the server, expo-image); play icon if none
 src/components/AdPlayer.tsx  full-screen player (a Modal on the ads screen, not a new page): start -> play -> complete
-src/components/ui.tsx      shared pieces: Screen, Title, Card, StatTile, Button, Field, Notice, Badge, Loading, Empty
+src/components/ui.tsx      shared pieces: Screen (scrollRef), Title, Card, StatTile, Button, Field (right slot), PasswordField,
+                           Notice, Badge, Loading, Empty
 src/features/auth.ts       restoreSession, useSignIn, useSignUp, useSignOut
 src/features/viewer.ts     useSummary, useWatchAds, useHistory, useCashouts, useRequestCashout, useStartView,
                            useCompleteView, newIdempotencyKey
-src/features/identity.ts   useIdentity, useIdentityOptions, useIdentityCheck (Didit in an in-app browser)
+src/features/identity.ts   useIdentity (one call: /me carries provider_note, document_types, max_file_mb), useIdentityCheck
+                           (Didit in an in-app browser), useUploadIdentity (photos, FormData)
 src/features/attention.ts  useAttention / isWatching: is the viewer looking at the screen (dark + pause within 1 s)
 src/lib/api.ts             the HTTP client: authApi (authServer), mainApi (main server, Bearer), errors, refresh
 src/lib/tokens.ts          access / refresh tokens (secure storage + memory)
-src/lib/device.ts          X-Device-Id (random, kept in secure storage) and X-Device-Platform headers
+src/lib/device.ts          X-Device-Id = SHA-256 of ANDROID_ID / iOS identifierForVendor (expo-application, 2026-11-30:
+                           survives reinstalls; random per-install id only as fallback) and X-Device-Platform
+src/components/PhoneCodeField.tsx  "Send code" (POST /api/auth/phone/send-code) + 6-digit SMS code field, on sign-up
+                           (phone_code is required by the authServer; test mode: code in the authServer console)
 src/lib/config.ts          EXPO_PUBLIC_AUTH_API_URL, EXPO_PUBLIC_MAIN_API_URL (.env; see .env.example)
 src/lib/format.ts          formatPoints, formatUsd, formatDateTime, formatSeconds (display only)
 src/types/api.ts           the servers' answers (mirrors rAiads server/authServer routes)
@@ -64,8 +90,10 @@ src/types/api.ts           the servers' answers (mirrors rAiads server/authServe
 
 ## How signing in works
 
-- The app calls the **authServer** directly: `POST /api/auth/register` `{ email, username, password,
-  confirm_password, join_code? }`, `POST /api/auth/login` `{ identifier, password }` -> `{ viewer, access_token,
+- The app calls the **authServer** directly: `POST /api/auth/register` `{ email, username, phone_number,
+  password, confirm_password, join_code? }` (**one mobile number = one account**, product owner's rule Nov 2026: with
+  the country code, e.g. +961 3 123 456; the server cleans it to E.164 and answers 409 `errors.phone_number` when it's
+  taken; no SMS code yet). `Viewer.phone_number` is shown on Account (null for accounts made before the rule), `POST /api/auth/login` `{ identifier, password }` -> `{ viewer, access_token,
   refresh_token, ... }`, `POST /api/auth/refresh` `{ refresh_token }`, `POST /api/auth/logout`, `GET /api/auth/me`.
 - Tokens go to **secure storage** (Keychain / Keystore), never plain storage. On web (dev only) they stay in memory.
 - Main-server calls send `Authorization: Bearer <access_token>`. On a 401 the client refreshes once (shared by every
@@ -88,12 +116,18 @@ iOS can't** (AVPlayer has no WebM); iPhones need MP4 uploads later.
 
 While an ad plays, the front camera checks the viewer is watching; **nothing is recorded or sent** (ML Kit on the
 phone). The player asks for the camera first; refused or no front camera = the ad can't be watched ("Allow the camera
-in Settings" button). The video loads paused and plays only while watching. "Watching" (`isWatching`): the biggest
-face, at least one eye open (ML Kit probability >= 0.3), head turned at most 30° (yaw) and tilted at most 25° (pitch).
-**Not watching for 600 ms -> the screen goes dark (black cover with "Look at the screen to continue") and the video
-pauses; watching again for 200 ms -> it resumes.** Both within 1 s (100 ms tick + detection). No face results at all
-(camera stopped) or the app in the background also counts as away. A small camera preview in the corner has a green
-(watching) or orange border. The server isn't told yet: next is an attention report checked by the server (random
+in Settings" button). The video loads paused and plays only while watching. **Rule (2026-11-25, product owner: pause
+within ~1 s of turning away, no flicker): `src/features/attentionRule.ts`** (pure, self-check: `node --experimental-strip-types
+src/features/attentionRule.check.mts`). A frame is bad when there is no face, the head is turned > 25° or tilted > 30°, or
+both eyes are closed (< 0.2). Away (dark + pause) when >= 80% of the frames of the last 1 s are bad (needs >= 3
+frames), or no face result for 1.5 s; back after 0.3 s of good frames only. Leaving the app pauses at once. Frames use
+the DEFAULT size: `outputResolution="full"` was tried and made detection ~1-2 fps, so it paused every 1-2 s while
+watching; don't bring it back. The camera is `src/components/FaceCamera.tsx` (VisionCamera +
+`createFaceDetectorOutput` built ONCE, callbacks via refs). NEVER use the library's `<Camera>` wrapper: it rebuilds the
+detector on every re-render (useMemo on a fresh options object), and the player re-renders 4x/s, which stalled
+detection and blacked out the ad every ~2 s. A small camera preview in the corner has a green (watching) or orange border; in
+development builds (`__DEV__`) a readout beside it shows detection fps, head turn, tilt and eye-open values
+(`useAttention().debug`). The server isn't told yet: next is an attention report checked by the server (random
 checkpoints, too much time away = no reward), so a changed app can't skip it.
 
 ## Identity check (Nov 2026, product owner's rules)
@@ -104,6 +138,8 @@ checkpoints, too much time away = no reward), so a changed app can't skip it.
   `WebBrowser.openAuthSessionAsync(url, "raiads://verification")`, then `POST /api/verifications/me/check/return
   { session_id }` so the server reads the result from Didit at once (it also checks every 5 minutes). The authServer's
   `DIDIT_APP_CALLBACK_URL` defaults to `raiads://verification` (scheme `raiads` in app.json).
+- **Manual approval** (Nov 2026): passing Didit leaves the viewer "Being reviewed" (pending) until their advertiser or a
+  super admin approves; the Identity screen already says so (pull to refresh).
 - **One ID = one account** (enforced by the authServer, `services/identityUniqueness.ts`): an ID (same document number,
   same country) or a face already used by another approved or waiting account is **rejected** with a message, and both
   accounts get the risk flag `duplicate_identity`.
@@ -129,6 +165,11 @@ checkpoints, too much time away = no reward), so a changed app can't skip it.
 
 On a double-points day the server answers an ad's `reward_amount` already doubled, with `base_reward` and `multiplier`
 (2). The Watch list and Home show a red "2x TODAY" mark and the player says "2x points today". Nothing to compute in the app.
+
+## Paging (Nov 2026, product owner's rule: page every big list)
+
+Long lists use `useInfiniteQuery` (`src/features/viewer.ts`, 20 a page): Watch ads, Earnings views and cash-outs. The hook
+gives the first page's fields plus every loaded item; `<LoadMore>` (components/ui.tsx) at the end fetches the next page.
 
 ## Amounts
 
@@ -156,3 +197,40 @@ On a real phone, `localhost` is the phone: set `.env` to the computer's LAN addr
 - Testing on a phone (Nov 2026): the PC on the phone's hotspot; `.env` points at the PC's Wi-Fi address (`ipconfig`,
   it changes per network); both rAiads servers and Expo must be running.
 - Git: GitHub `charbelAraiji123/rAiadMobile`, default branch `master`.
+
+## Publishing review (2026-11-30): UI pass + security checks before the stores
+
+**UI** (screenshots of every screen at 390 px, dark and light, via Expo web): StatTile labels wrap beside the icon
+(were running under it, "HELD FOR REVIEW"); ActivityChart dates never sit side by side; Account has
+**Delete my account** (password, then a yes/no dialog) and a **Privacy policy** row when
+`EXPO_PUBLIC_PRIVACY_POLICY_URL` is set (hidden until then). Button variant `danger` added.
+
+**Security / release:**
+- **Package name is `com.raiads.app`** (app.json android.package + ios.bundleIdentifier, android/app/build.gradle
+  applicationId; the Kotlin namespace stays). Was com.charbelaraiji.rAiad_Mobile: the phone needs the old app
+  uninstalled once. PERMANENT once on Google Play.
+- HTTPS only in release: `CONFIG_PROBLEM` (lib/config.ts) blocks sign-in with a clear message when a release build has
+  an http:// server address (Android blocks cleartext in release anyway). Production .env must be https.
+- A bad connection never signs the viewer out: `refreshTokens()` returns ok | rejected | offline; only `rejected`
+  (the authServer said no) clears the tokens. Starting offline with a saved login shows "Can't reach rAiads / Try
+  again" (auth status `offline`) instead of the sign-in form.
+- Permissions: RECORD_AUDIO, WRITE_EXTERNAL_STORAGE removed (app.json `blockedPermissions` + tools:node="remove" in
+  android/app/src/main), SYSTEM_ALERT_WINDOW removed from release builds (android/app/src/release manifest; debug keeps
+  it for the dev menu). `allowBackup` false (app.json + manifest): nothing of the app goes into Google backups.
+- Release signing (android/app/build.gradle): the upload key from %USERPROFILE%\.gradle\gradle.properties
+  (RAIADS_UPLOAD_STORE_FILE / _STORE_PASSWORD / _KEY_ALIAS / _KEY_PASSWORD); without them release falls back to the
+  debug key with a warning (Play refuses it). EAS cloud builds sign with EAS's key.
+- NOTE: `/android` is git-ignored, so EAS cloud builds regenerate it from app.json: every native setting must live in
+  app.json too (done for the above). Local builds use the android/ folder as edited.
+- Account deletion (Google Play rule): POST authServer /api/account/delete-request { password } (website: main server
+  /api/account/delete-request). Locks the account at once like a suspension (reason "The viewer asked to delete their
+  account.", every session revoked, `deletion_requested_at`), the super admin deletes it from Viewers (tab "Deletion
+  requested", dashboard notice); Reactivate cancels. Play Console "delete account" web link: the website /account page.
+- Checked and fine: tokens in SecureStore (Keychain/Keystore, excluded from backups), refresh rotation with reuse
+  detection (authServer), 15-minute access tokens, no console logging in release (__DEV__ only), hashed device id,
+  sign-out revokes the refresh token on the server, React Query cache cleared on sign-out, deep link raiads:// only
+  returns from Didit (result read server-side), password checks on /api/account are rate limited like login.
+- Still to do at publishing time: HTTPS servers; the privacy policy page (then set EXPO_PUBLIC_PRIVACY_POLICY_URL);
+  Play Integrity (authServer is ready: PLAY_INTEGRITY_PACKAGE=com.raiads.app + GOOGLE_SERVICE_ACCOUNT_B64; the app must
+  then send X-Device-Integrity, needs a native module and the Play listing); optional: block screenshots on the
+  Identity screen (expo-screen-capture, native rebuild).

@@ -9,10 +9,14 @@ import { useEffect, useState } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Provider } from 'react-redux';
 import { restoreSession } from '@/features/auth';
+import { setupAppFocus } from '@/lib/refresh';
 import { store, useAppSelector } from '@/store';
 import ThemeProvider, { useTheme } from '@/theme/ThemeProvider';
+import { Button, Empty, Screen } from '@/components/ui';
+import { View } from 'react-native';
 
 void SplashScreen.preventAutoHideAsync();
+setupAppFocus(); // back to the app -> stale data reloads
 
 function Gate() {
   const status = useAppSelector((s) => s.auth.status);
@@ -24,6 +28,7 @@ function Gate() {
     if (status !== 'restoring') void SplashScreen.hideAsync();
   }, [status]);
   if (status === 'restoring') return null;
+  if (status === 'offline') return <OfflineScreen />;
   return (
     <>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
@@ -36,6 +41,23 @@ function Gate() {
         </Stack.Protected>
       </Stack>
     </>
+  );
+}
+
+// Started without a connection while signed in: no password needed, just try again
+function OfflineScreen() {
+  return (
+    <Screen>
+      <View className="flex-1 justify-center gap-4 pt-24">
+        <Empty icon="cloud-offline-outline" title="Can't reach rAiads">
+          <View className="w-full gap-4">
+            <Button icon="refresh" onPress={() => void restoreSession()}>
+              Try again
+            </Button>
+          </View>
+        </Empty>
+      </View>
+    </Screen>
   );
 }
 

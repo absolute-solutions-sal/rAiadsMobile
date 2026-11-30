@@ -11,6 +11,10 @@
       "icon": "./assets/expo.icon",
       "infoPlist": {
         "NSCameraUsageDescription": "rAiads uses the front camera only while an ad plays, to check you are watching. Nothing is recorded or sent."
+      },
+      "bundleIdentifier": "com.raiads.app",
+      "config": {
+        "usesNonExemptEncryption": false
       }
     },
     "android": {
@@ -24,7 +28,13 @@
       "permissions": [
         "android.permission.CAMERA"
       ],
-      "package": "com.charbelaraiji.rAiad_Mobile"
+      "package": "com.raiads.app",
+      "allowBackup": false,
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ]
     },
     "web": {
       "output": "single",
@@ -42,7 +52,14 @@
         }
       ],
       "expo-secure-store",
-      "expo-video"
+      "expo-video",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "rAiads uses the camera to photograph your ID card or passport for verification.",
+          "photosPermission": "rAiads lets you choose a photo of your ID card or passport for verification."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

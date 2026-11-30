@@ -5,9 +5,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import AdPlayer from '@/components/AdPlayer';
-import { Card, Empty, Loading, Notice, Screen, Title } from '@/components/ui';
+import { Card, Empty, LoadMore, Loading, Notice, Screen, Title } from '@/components/ui';
 import { useWatchAds } from '@/features/viewer';
 import { errorMessage } from '@/lib/api';
+import { useRefreshOnFocus } from '@/lib/refresh';
 import { formatPoints, formatSeconds } from '@/lib/format';
 import { useTheme } from '@/theme/ThemeProvider';
 import type { WatchAd } from '@/types/api';
@@ -15,7 +16,8 @@ import VideoThumb from '@/components/VideoThumb';
 
 export default function WatchScreen() {
   const { colors } = useTheme();
-  const { data, isPending, error, refetch, isRefetching } = useWatchAds();
+  const { data, isPending, error, refetch, isRefetching, hasNextPage, fetchNextPage, isFetchingNextPage } = useWatchAds();
+  useRefreshOnFocus(refetch); // new uploads show when the tab is opened again
   const [playing, setPlaying] = useState<WatchAd | null>(null);
   // The server says when the viewer can't watch (identity, VPN, daily limit)
   const canWatch = !data?.blocked_message;
@@ -56,7 +58,7 @@ export default function WatchScreen() {
           ) : (
             <View className="gap-3">
               <Text className="text-xs font-semibold uppercase tracking-wide text-text-muted">
-                {data.ads.length} ad{data.ads.length === 1 ? '' : 's'} for you
+                {data.pagination.total} ad{data.pagination.total === 1 ? '' : 's'} for you
               </Text>
               {data.ads.map((ad) => (
                 <Pressable
@@ -92,6 +94,7 @@ export default function WatchScreen() {
                   </View>
                 </Pressable>
               ))}
+              <LoadMore hasMore={hasNextPage} loading={isFetchingNextPage} onPress={() => void fetchNextPage()} />
             </View>
           )}
         </>

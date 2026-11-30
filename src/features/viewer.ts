@@ -1,19 +1,46 @@
 // The viewer's data from the main server. React Query keeps it cached and fresh; the server decides everything:
 // which ads, when a view counts (its own clock) and what it pays.
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as Crypto from 'expo-crypto';
 import { mainApi } from '@/lib/api';
-import type { CompleteViewResponse, MyCashout, MyCashouts, StartViewResponse, WatchAdsResponse, WatchHistoryResponse, WatchSummary } from '@/types/api';
+import type { CompleteViewResponse, MyCashout, MyCashouts, Pagination, StartViewResponse, WatchAdsResponse, WatchHistoryResponse, WatchSummary } from '@/types/api';
 
 export const viewerKey = ['viewer'] as const;
 
 export const useSummary = () => useQuery({ queryKey: [...viewerKey, 'summary'], queryFn: () => mainApi.get<WatchSummary>('/api/watch/summary') });
 
-export const useWatchAds = () => useQuery({ queryKey: [...viewerKey, 'ads'], queryFn: () => mainApi.get<WatchAdsResponse>('/api/watch/ads?limit=50') });
+// Long lists come PAGE_SIZE at a time (the server pages them); "Load more" fetches the next page. Each hook gives the
+// first page's details with the items of every page loaded so far, plus fetchNextPage / hasNextPage.
+const PAGE_SIZE = 20;
+const nextPage = (last: { pagination: Pagination }) => (last.pagination.page < last.pagination.totalPages ? last.pagination.page + 1 : undefined);
 
-export const useHistory = () => useQuery({ queryKey: [...viewerKey, 'history'], queryFn: () => mainApi.get<WatchHistoryResponse>('/api/watch/history?limit=50') });
+export const useWatchAds = () =>
+  useInfiniteQuery({
+    queryKey: [...viewerKey, 'ads'],
+    queryFn: ({ pageParam }) => mainApi.get<WatchAdsResponse>(`/api/watch/ads?limit=${PAGE_SIZE}&page=${pageParam}`),
+    initialPageParam: 1,
+    getNextPageParam: nextPage,
+    select: (d) => ({ ...d.pages[0], ads: d.pages.flatMap((p) => p.ads) }),
+    refetchInterval: 30_000, // new uploads appear within 30 s while the app is open (paused in the background)
+  });
 
-export const useCashouts = () => useQuery({ queryKey: [...viewerKey, 'cashouts'], queryFn: () => mainApi.get<MyCashouts>('/api/cashouts/mine') });
+export const useHistory = () =>
+  useInfiniteQuery({
+    queryKey: [...viewerKey, 'history'],
+    queryFn: ({ pageParam }) => mainApi.get<WatchHistoryResponse>(`/api/watch/history?limit=${PAGE_SIZE}&page=${pageParam}`),
+    initialPageParam: 1,
+    getNextPageParam: nextPage,
+    select: (d) => ({ ...d.pages[0], views: d.pages.flatMap((p) => p.views) }),
+  });
+
+export const useCashouts = () =>
+  useInfiniteQuery({
+    queryKey: [...viewerKey, 'cashouts'],
+    queryFn: ({ pageParam }) => mainApi.get<MyCashouts>(`/api/cashouts/mine?limit=${PAGE_SIZE}&page=${pageParam}`),
+    initialPageParam: 1,
+    getNextPageParam: nextPage,
+    select: (d) => ({ ...d.pages[0], requests: d.pages.flatMap((p) => p.requests) }),
+  });
 
 export function useRequestCashout() {
   const queryClient = useQueryClient();
