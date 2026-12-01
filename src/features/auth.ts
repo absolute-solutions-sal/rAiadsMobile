@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
 import { ApiError, authApi, setSignedOutHandler } from '@/lib/api';
+import { unregisterPush } from '@/lib/push';
 import { tokens } from '@/lib/tokens';
 import { offline, restoring, signedIn, signedOut } from '@/store/authSlice';
 import { store, useAppDispatch } from '@/store';
@@ -87,6 +88,7 @@ export function useSignOut() {
   const dispatch = useAppDispatch();
   const queryClient = useQueryClient();
   return useCallback(async () => {
+    await unregisterPush(); // this phone stops getting this viewer's push notifications (while still signed in)
     const refresh = await tokens.refreshToken();
     if (refresh) await authApi.post('/api/auth/logout', { refresh_token: refresh }).catch(() => undefined);
     await tokens.clear();

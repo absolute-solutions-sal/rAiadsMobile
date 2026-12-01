@@ -7,7 +7,10 @@ import type { CompleteViewResponse, MyCashout, MyCashouts, Pagination, StartView
 
 export const viewerKey = ['viewer'] as const;
 
-export const useSummary = () => useQuery({ queryKey: [...viewerKey, 'summary'], queryFn: () => mainApi.get<WatchSummary>('/api/watch/summary') });
+// Home refreshes every 30 s while the app is open (paused in the background), so new videos and a decided cash-out
+// show without pulling down (2026-12-01)
+const LIVE = 30_000;
+export const useSummary = () => useQuery({ queryKey: [...viewerKey, 'summary'], queryFn: () => mainApi.get<WatchSummary>('/api/watch/summary'), refetchInterval: LIVE });
 
 // Long lists come PAGE_SIZE at a time (the server pages them); "Load more" fetches the next page. Each hook gives the
 // first page's details with the items of every page loaded so far, plus fetchNextPage / hasNextPage.
@@ -38,6 +41,7 @@ export const useCashouts = () =>
     queryKey: [...viewerKey, 'cashouts'],
     queryFn: ({ pageParam }) => mainApi.get<MyCashouts>(`/api/cashouts/mine?limit=${PAGE_SIZE}&page=${pageParam}`),
     initialPageParam: 1,
+    refetchInterval: LIVE, // a decided cash-out shows by itself
     getNextPageParam: nextPage,
     select: (d) => ({ ...d.pages[0], requests: d.pages.flatMap((p) => p.requests) }),
   });

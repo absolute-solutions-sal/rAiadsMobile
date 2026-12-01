@@ -234,3 +234,42 @@ On a real phone, `localhost` is the phone: set `.env` to the computer's LAN addr
   Play Integrity (authServer is ready: PLAY_INTEGRITY_PACKAGE=com.raiads.app + GOOGLE_SERVICE_ACCOUNT_B64; the app must
   then send X-Device-Integrity, needs a native module and the Play listing); optional: block screenshots on the
   Identity screen (expo-screen-capture, native rebuild).
+
+## Freshness (2026-12-01)
+Home (`useSummary`) and the cash-outs list refetch every 30 s while the app is open (React Query pauses it in the
+background); the Watch list already did. Both servers now answer `/api/*` with `Cache-Control: no-store`, so the phone
+never shows a cached answer. A new video only shows if it has paid views left and the viewer hasn't watched the same
+file before (server rules).
+
+## Notifications and transactions (2026-12-01)
+- **Routes restructured:** the tabs moved to `src/app/(app)/(tabs)/` (index, watch, earnings, identity, account +
+  their `_layout.tsx` = the Tabs). `src/app/(app)/_layout.tsx` is now a **Stack**: the phone-number gate, then `(tabs)`,
+  `notifications` and `transactions` (open on top with `BackHeader`, back button / swipe back), and `InboxBanner` over
+  everything. URLs didn't change. (Hidden tab screens with `href: null` could not be opened with router.push.)
+- **Notifications:** `features/inbox.ts` `useInbox` (GET /api/inbox, every 30 s), `useMarkInboxSeen` (POST
+  /api/inbox/seen when the screen opens); `components/InboxBits.tsx` (`lookOf` icon / colour per kind, `NoticeIcon`,
+  `InboxBell` on Home with the unread count); `components/InboxBanner.tsx`: the pop-up at the top for the newest unread
+  one not shown yet (remembered in secure storage `raiads.inbox_banner_at`), tap = open its link, 7 s. Kinds:
+  announcement, cashout_approved / _rejected, identity_approved / _rejected / _reupload / _resubmit, rewards_paid /
+  _rejected. No push notifications (app closed) yet: needs expo-notifications, Firebase and a rebuild.
+- **Transactions** (`(app)/transactions.tsx`, GET /api/transactions): balance, earned, cashed out, then every movement
+  (reward from <advertiser> + video, held rewards paid, cash-out with $ and status, rejected cash-out points back).
+  Opened from Earnings ("Transactions" top right) and Account ("My transactions", also "Notifications").
+- Code style: single quotes, long lines (prettier `--single-quote --print-width 160` if you format a file; there's no
+  prettier config, plain prettier turns everything to double quotes).
+
+## Push notifications (2026-12-01)
+- `expo-notifications` (~58.1) installed, plugin in app.json (`["expo-notifications", { "color": "#208AEF" }]`).
+  **NATIVE: needs a new build.** `src/lib/push.ts` loads it only when `requireOptionalNativeModule('ExpoPushTokenManager')`
+  (from 'expo') exists, so older builds keep working without push (no crash like ExponentImagePicker).
+- `registerForPush()` (in `(app)/_layout.tsx` after sign-in): Android channel "default", permission, Expo push token
+  (EAS projectId from app.json), POST /api/push-tokens. `unregisterPush()` in `useSignOut` (before logout).
+  `listenForPushTaps()`: a tap (also a cold start) opens `data.link` or /notifications; a push received while open
+  refreshes the inbox. In the app the system banner is off (`shouldShowBanner: false`): `InboxBanner` shows it.
+- **Android delivery needs Firebase (one-time, the product owner):** create a Firebase project, add an Android app with
+  package `com.raiads.app`, download `google-services.json` to the project root and add `"googleServicesFile":
+  "./google-services.json"` under `expo.android` in app.json; then upload the FCM V1 service-account key to Expo
+  (`eas credentials` -> Android -> Google Service Account Key for FCM V1, or expo.dev -> project -> Credentials).
+  Without it `getExpoPushTokenAsync` fails on Android and push stays off quietly. iOS: APNs key via `eas credentials`.
+  Push doesn't work in Expo Go on Android: use the dev / release build.
+- `mainApi.delete` added to src/lib/api.ts.

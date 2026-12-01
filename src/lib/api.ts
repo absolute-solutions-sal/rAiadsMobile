@@ -101,6 +101,7 @@ export const mainApi = {
   get: <T>(path: string) => request<T>(MAIN_API_URL, 'GET', path),
   post: <T>(path: string, body?: unknown, headers?: Record<string, string>) => request<T>(MAIN_API_URL, 'POST', path, { body: body ?? {}, headers }),
   patch: <T>(path: string, body?: unknown) => request<T>(MAIN_API_URL, 'PATCH', path, { body: body ?? {} }),
+  delete: <T>(path: string, body?: unknown) => request<T>(MAIN_API_URL, 'DELETE', path, { body: body ?? {} }),
 };
 
 export const authApi = {

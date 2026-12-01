@@ -1,5 +1,6 @@
 // Points, cash-outs (points -> money from 100 points, approved by a rAiads super admin) and every video watched in
 // the last month. The server checks every amount.
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 import { Badge, Button, Card, Empty, Field, LoadMore, Loading, Notice, Screen, StatTile, Title } from '@/components/ui';
@@ -8,7 +9,11 @@ import { useCashouts, useHistory, useRequestCashout } from '@/features/viewer';
 import { errorMessage, fieldErrors } from '@/lib/api';
 import { formatDateTime, formatPoints, formatUsd } from '@/lib/format';
 
-const CASHOUT_TONE = { pending: 'warning', approved: 'success', rejected: 'danger' } as const;
+const CASHOUT_TONE = {
+  pending: 'warning',
+  approved: 'success',
+  rejected: 'danger',
+} as const;
 
 function CashOut() {
   const { data, isPending, error, hasNextPage, fetchNextPage, isFetchingNextPage } = useCashouts();
@@ -85,7 +90,16 @@ export default function EarningsScreen() {
         void cashouts.refetch();
       }}
     >
-      <Title subtitle="1 point = $0.10">Earnings</Title>
+      <Title
+        subtitle="1 point = $0.10"
+        right={
+          <Text onPress={() => router.push('/transactions')} className="pt-2 text-sm font-semibold text-primary">
+            Transactions
+          </Text>
+        }
+      >
+        Earnings
+      </Title>
       {history.data ? (
         <View className="flex-row flex-wrap gap-3">
           <StatTile label="Balance" value={formatPoints(history.data.earnings_balance)} icon="wallet" />

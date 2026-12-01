@@ -10,6 +10,7 @@ import { useRefreshOnFocus } from '@/lib/refresh';
 import { formatPoints, formatSeconds } from '@/lib/format';
 import { useAppSelector } from '@/store';
 import VideoThumb from '@/components/VideoThumb';
+import { InboxBell } from '@/components/InboxBits';
 import ActivityChart from '@/components/ActivityChart';
 
 export default function HomeScreen() {
@@ -21,7 +22,10 @@ export default function HomeScreen() {
     <Screen refreshing={isRefetching} onRefresh={() => void refetch()}>
       <View className="flex-row items-center justify-between">
         <Logo />
-        {data ? <Badge tone={IDENTITY[data.identity_status].tone}>{IDENTITY[data.identity_status].label}</Badge> : null}
+        <View className="flex-row items-center gap-2">
+          {data ? <Badge tone={IDENTITY[data.identity_status].tone}>{IDENTITY[data.identity_status].label}</Badge> : null}
+          <InboxBell />
+        </View>
       </View>
 
       {isPending ? (
@@ -93,7 +97,9 @@ export default function HomeScreen() {
                   </View>
                   <View className="items-end">
                     {data.next_ad.multiplier > 1 ? <Text className="text-[11px] font-bold text-accent">{data.next_ad.multiplier}× TODAY</Text> : null}
-                    <Text className={`text-lg font-bold ${data.next_ad.multiplier > 1 ? 'text-accent' : 'text-primary'}`}>+{formatPoints(data.next_ad.reward_amount)}</Text>
+                    <Text className={`text-lg font-bold ${data.next_ad.multiplier > 1 ? 'text-accent' : 'text-primary'}`}>
+                      +{formatPoints(data.next_ad.reward_amount)}
+                    </Text>
                   </View>
                 </View>
                 <Button variant="accent" icon="play" disabled={!data.can_watch} onPress={() => router.push('/watch')}>
@@ -109,7 +115,16 @@ export default function HomeScreen() {
 
           {data.activity ? <ActivityChart activity={data.activity} /> : null}
 
-          <Card title="Your last views" right={data.recent_views.length ? <Text onPress={() => router.push('/earnings')} className="text-sm font-semibold text-primary">See all</Text> : undefined}>
+          <Card
+            title="Your last views"
+            right={
+              data.recent_views.length ? (
+                <Text onPress={() => router.push('/earnings')} className="text-sm font-semibold text-primary">
+                  See all
+                </Text>
+              ) : undefined
+            }
+          >
             {data.recent_views.length === 0 ? (
               <Empty icon="time" title="No videos yet" />
             ) : (

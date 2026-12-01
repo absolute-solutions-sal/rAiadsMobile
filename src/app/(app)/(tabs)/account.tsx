@@ -1,5 +1,6 @@
 // The viewer's account, the app's appearance (like the website's theme button), the privacy policy, signing out and
 // deleting the account (Google Play rule, 2026-11-30)
+import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
 import { Alert, Text, View } from 'react-native';
@@ -40,7 +41,10 @@ export default function AccountScreen() {
         </View>
       </View>
       <Card title="Details">
-        <Row label="Mobile number" value={viewer?.phone_number ? `${viewer.phone_number}${viewer.phone_verified ? ' ✓' : ' (not verified)'}` : 'Not added yet'} />
+        <Row
+          label="Mobile number"
+          value={viewer?.phone_number ? `${viewer.phone_number}${viewer.phone_verified ? ' ✓' : ' (not verified)'}` : 'Not added yet'}
+        />
         <Row label="Joined with an advertiser code" value={viewer?.advertiser_id ? 'Yes' : 'No'} />
         <Row label="Member since" value={viewer ? formatDateTime(viewer.created_at) : ''} last />
       </Card>
@@ -55,6 +59,12 @@ export default function AccountScreen() {
           ]}
         />
       </Card>
+      <Button variant="secondary" icon="swap-vertical" onPress={() => router.push('/transactions')}>
+        My transactions
+      </Button>
+      <Button variant="secondary" icon="notifications-outline" onPress={() => router.push('/notifications')}>
+        Notifications
+      </Button>
       {PRIVACY_POLICY_URL ? (
         <Button variant="ghost" icon="document-text-outline" onPress={() => void WebBrowser.openBrowserAsync(PRIVACY_POLICY_URL)}>
           Privacy policy
@@ -78,7 +88,8 @@ function DeleteAccount() {
 
   const send = () =>
     remove.mutate(password, {
-      onSuccess: ({ message }) => Alert.alert('Account deletion requested', message, [{ text: 'OK', onPress: () => dispatch(signedOut()) }], { cancelable: false }),
+      onSuccess: ({ message }) =>
+        Alert.alert('Account deletion requested', message, [{ text: 'OK', onPress: () => dispatch(signedOut()) }], { cancelable: false }),
     });
   const confirm = () =>
     Alert.alert('Delete your account?', "Your login, ID photos and personal details will be deleted. Points you haven't cashed out are lost.", [

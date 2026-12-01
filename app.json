@@ -59,6 +59,12 @@
           "cameraPermission": "rAiads uses the camera to photograph your ID card or passport for verification.",
           "photosPermission": "rAiads lets you choose a photo of your ID card or passport for verification."
         }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#208AEF"
+        }
       ]
     ],
     "experiments": {

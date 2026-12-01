@@ -185,3 +185,38 @@ export interface IdentityOptions {
   method: 'didit' | 'upload'
   provider_note: string | null
 }
+
+// GET /api/inbox (main server, 2026-12-01): announcements from rAiads + decisions about this viewer
+export interface InboxItem {
+  id: string
+  kind: string // announcement | cashout_approved | cashout_rejected | identity_* | rewards_paid | rewards_rejected
+  title: string
+  body: string
+  link: string | null // the screen to open: /earnings, /identity, /watch
+  created_at: string
+  unread: boolean
+}
+export interface InboxResponse {
+  items: InboxItem[]
+  unread: number
+  pagination: Pagination
+}
+
+// GET /api/transactions (main server, 2026-12-01): every movement of the viewer's points, newest first
+export type TransactionKind = 'reward' | 'held_paid' | 'cashout' | 'cashout_back'
+export interface Transaction {
+  id: string
+  kind: TransactionKind
+  title: string // the advertiser, or "Cash-out"
+  detail: string // the video, or the dollars
+  points: string // signed: + in, - out
+  usd: string | null // dollars for a cash-out
+  status: CashoutStatus | null // a cash-out's status
+  at: string
+}
+export interface TransactionsResponse {
+  balance: string
+  totals: { earned: string; cashed_out: string; cashed_out_usd: string }
+  transactions: Transaction[]
+  pagination: Pagination
+}
