@@ -31,6 +31,9 @@ export default function SignInScreen() {
           {signIn.isError && Object.keys(errors).length === 0 ? <Notice message={errorMessage(signIn.error)} /> : null}
           <Field label="Email or username" icon="person-outline" autoCapitalize="none" autoComplete="username" value={identifier} onChangeText={setIdentifier} error={errors.identifier} />
           <PasswordField label="Password" autoComplete="password" value={password} onChangeText={setPassword} error={errors.password} />
+          <Text onPress={() => router.push('/forgot-password')} className="-mt-1 self-end text-sm font-semibold text-primary">
+            Forgot password?
+          </Text>
           <Button loading={signIn.isPending} disabled={Boolean(CONFIG_PROBLEM)} onPress={() => signIn.mutate({ identifier: identifier.trim(), password })}>
             Sign in
           </Button>

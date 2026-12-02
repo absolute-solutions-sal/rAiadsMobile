@@ -273,3 +273,9 @@ file before (server rules).
   Without it `getExpoPushTokenAsync` fails on Android and push stays off quietly. iOS: APNs key via `eas credentials`.
   Push doesn't work in Expo Go on Android: use the dev / release build.
 - `mainApi.delete` added to src/lib/api.ts.
+
+## Forgot password (2026-12-02)
+`src/app/(auth)/forgot-password.tsx`, opened by "Forgot password?" under the password on sign in: email / username /
+mobile number -> `POST /api/auth/password/forgot` (authServer; always the same answer), then the SMS code + new
+password -> `POST /api/auth/password/reset` (signs out every device). In test mode the code is in the authServer
+console. Also: videos from the advertiser whose code the viewer joined with now come first in Watch / Next (server).
