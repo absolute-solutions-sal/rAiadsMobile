@@ -1,142 +1,172 @@
-// Home: can the viewer watch now, today's progress, the next ad, their points, their identity. All from
-// GET /api/watch/summary, worked out by the server.
-import { router } from 'expo-router';
-import { Pressable, Text, View } from 'react-native';
-import { Badge, Button, Card, Empty, IconChip, Loading, Logo, Notice, Screen, StatTile } from '@/components/ui';
-import { IDENTITY, ViewRow } from '@/components/viewerBits';
-import { useSummary } from '@/features/viewer';
+// The first screen (product owner, 2026-12-03): ads like TikTok. Full-screen pages, swipe up for the next, down for the
+// previous; only the page on screen plays (components/FeedAd.tsx, the same rules as before: server clock, camera check,
+// no skipping forward). Swiping away = no reward, and that ad starts from the beginning next time. The list comes from
+// GET /api/watch/ads (the server decides which ads and whether the viewer may watch); ads already earned stay in place
+// with their reward, so the pages don't jump while the list refreshes.
+import { Ionicons } from '@expo/vector-icons';
+import { router, useFocusEffect } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { useCallback, useState } from 'react';
+import { ActivityIndicator, AppState, FlatList, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import FeedAd from '@/components/FeedAd';
+import { FeedHeader, FeedPoster } from '@/components/FeedAdParts';
+import { Button } from '@/components/ui';
+import { useWatchAds } from '@/features/viewer';
+import type { Earned } from '@/features/watchSession';
 import { errorMessage } from '@/lib/api';
-import { useRefreshOnFocus } from '@/lib/refresh';
-import { formatPoints, formatSeconds } from '@/lib/format';
-import { useAppSelector } from '@/store';
-import VideoThumb from '@/components/VideoThumb';
-import { InboxBell } from '@/components/InboxBits';
-import ActivityChart from '@/components/ActivityChart';
+import { formatPoints } from '@/lib/format';
+import type { WatchAd } from '@/types/api';
 
-export default function HomeScreen() {
-  const viewer = useAppSelector((s) => s.auth.viewer);
-  const { data, isPending, error, refetch, isRefetching } = useSummary();
-  useRefreshOnFocus(refetch);
+const VIEWABILITY = { itemVisiblePercentThreshold: 70 };
+
+export default function FeedScreen() {
+  const insets = useSafeAreaInsets();
+  const ads = useWatchAds();
+  const [height, setHeight] = useState(0);
+  const [active, setActive] = useState(0);
+  const [focused, setFocused] = useState(true);
+  const [earned, setEarned] = useState<Record<string, Earned>>({});
+  const [tries, setTries] = useState<Record<string, number>>({}); // "Try again" remounts the page
+  const { refetch } = ads;
+
+  // Leaving the tab (or the app) stops the video at once: no page is "active" while away
+  useFocusEffect(
+    useCallback(() => {
+      setFocused(true);
+      void refetch();
+      const sub = AppState.addEventListener('change', (state) => setFocused(state === 'active'));
+      return () => {
+        sub.remove();
+        setFocused(false);
+      };
+    }, [refetch]),
+  );
+
+  // The pages: kept in the order first seen, new ads added at the end (earned ones stay, the list never jumps)
+  const [list, setList] = useState<WatchAd[]>([]);
+  const [seen, setSeen] = useState<unknown>(null);
+  if (ads.data && ads.data !== seen) {
+    setSeen(ads.data);
+    const incoming = ads.data.ads;
+    setList((prev) => {
+      const ids = new Set(prev.map((a) => a.id));
+      const added = incoming.filter((a) => !ids.has(a.id));
+      return added.length ? [...prev, ...added] : prev;
+    });
+  }
+
+  // The page mostly on screen is the one that plays (stable callback: FlatList doesn't allow it to change)
+  const onViewable = useCallback(({ viewableItems }: { viewableItems: { index?: number | null }[] }) => {
+    const first = viewableItems[0];
+    if (first?.index !== null && first?.index !== undefined) setActive(first.index);
+  }, []);
+
+  const blocked = ads.data?.blocked_message ?? null;
 
   return (
-    <Screen refreshing={isRefetching} onRefresh={() => void refetch()}>
-      <View className="flex-row items-center justify-between">
-        <Logo />
-        <View className="flex-row items-center gap-2">
-          {data ? <Badge tone={IDENTITY[data.identity_status].tone}>{IDENTITY[data.identity_status].label}</Badge> : null}
-          <InboxBell />
-        </View>
+    <View className="flex-1 bg-black" style={{ paddingTop: insets.top }}>
+      {focused ? <StatusBar style="light" /> : null}
+      <View className="flex-1" onLayout={(e) => setHeight(e.nativeEvent.layout.height)}>
+        {ads.isPending || height === 0 ? (
+          <Centered>
+            <ActivityIndicator color="#ffffff" size="large" />
+            <Text className="text-sm text-white/80">Finding ads for you…</Text>
+          </Centered>
+        ) : ads.error ? (
+          <Centered>
+            <Ionicons name="cloud-offline-outline" size={40} color="#ffffff" />
+            <Text className="text-center text-base text-white">{errorMessage(ads.error)}</Text>
+            <Button icon="refresh" onPress={() => void refetch()}>
+              Try again
+            </Button>
+          </Centered>
+        ) : blocked ? (
+          // The server says why this viewer can't watch now (identity, VPN, daily limit, mobile number)
+          <Centered>
+            <View className="size-16 items-center justify-center rounded-full bg-white/10">
+              <Ionicons name={ads.data?.blocked_reason === 'daily_limit' ? 'moon-outline' : ads.data?.blocked_reason === 'vpn' ? 'shield-outline' : 'shield-checkmark-outline'} size={32} color="#ffffff" />
+            </View>
+            <Text className="text-center text-lg font-semibold text-white">{blocked}</Text>
+            {ads.data?.blocked_reason === 'identity' ? (
+              <Button icon="shield-checkmark" onPress={() => router.push('/identity')}>
+                Go to Identity
+              </Button>
+            ) : (
+              <Button variant="secondary" icon="refresh" onPress={() => void refetch()}>
+                Check again
+              </Button>
+            )}
+          </Centered>
+        ) : list.length === 0 ? (
+          <Centered>
+            <Ionicons name="film-outline" size={40} color="#ffffff" />
+            <Text className="text-center text-lg font-semibold text-white">No ads right now</Text>
+            <Text className="text-center text-sm text-white/70">New ads appear here as advertisers add them.</Text>
+            <Button variant="secondary" icon="refresh" loading={ads.isRefetching} onPress={() => void refetch()}>
+              Check again
+            </Button>
+          </Centered>
+        ) : (
+          <FlatList
+            data={list}
+            keyExtractor={(ad) => ad.id}
+            pagingEnabled
+            snapToInterval={height}
+            decelerationRate="fast"
+            showsVerticalScrollIndicator={false}
+            onViewableItemsChanged={onViewable}
+            viewabilityConfig={VIEWABILITY}
+            getItemLayout={(_, index) => ({ length: height, offset: height * index, index })}
+            windowSize={3}
+            initialNumToRender={2}
+            maxToRenderPerBatch={2}
+            onEndReachedThreshold={2}
+            onEndReached={() => {
+              if (ads.hasNextPage && !ads.isFetchingNextPage) void ads.fetchNextPage();
+            }}
+            renderItem={({ item, index }) => {
+              const done = earned[item.id];
+              return (
+                <View style={{ height }}>
+                  {done ? (
+                    <>
+                      <FeedPoster ad={item}>
+                        <View className="items-center gap-2 rounded-3xl bg-black/60 px-6 py-5">
+                          <Ionicons name="checkmark-circle" size={40} color="#4ade80" />
+                          <Text className="text-lg font-bold text-white">You earned +{formatPoints(done.points)}</Text>
+                          <Text className="text-xs text-white/70">Swipe up for the next ad</Text>
+                        </View>
+                      </FeedPoster>
+                      <FeedHeader ad={item} />
+                    </>
+                  ) : index === active && focused ? (
+                    <FeedAd
+                      key={`${item.id}:${tries[item.id] ?? 0}`}
+                      ad={item}
+                      onEarned={(result) => setEarned((e) => ({ ...e, [item.id]: result }))}
+                      onRetry={() => setTries((t) => ({ ...t, [item.id]: (t[item.id] ?? 0) + 1 }))}
+                    />
+                  ) : (
+                    <>
+                      <FeedPoster ad={item}>
+                        <View className="size-16 items-center justify-center rounded-full bg-black/50">
+                          <Ionicons name="play" size={30} color="#ffffff" />
+                        </View>
+                      </FeedPoster>
+                      <FeedHeader ad={item} />
+                    </>
+                  )}
+                </View>
+              );
+            }}
+          />
+        )}
       </View>
-
-      {isPending ? (
-        <Loading label="Loading…" />
-      ) : error ? (
-        <Notice message={errorMessage(error)} />
-      ) : (
-        <>
-          {/* The balance on the dark brand panel, like the website's side menu */}
-          <View className="gap-4 rounded-3xl border border-brand-panel-border bg-brand-panel p-5">
-            <View className="flex-row items-center justify-between">
-              <Text className="text-sm text-brand-panel-fg">Hi {viewer?.username}, your balance</Text>
-              <Text className="text-xs text-brand-panel-muted">10 pts = $1</Text>
-            </View>
-            <Text className="text-4xl font-extrabold tracking-tight text-white">{formatPoints(data.money.balance)}</Text>
-            <View className="flex-row gap-3">
-              <View className="flex-1 rounded-xl bg-white/5 px-3 py-2">
-                <Text className="text-[11px] uppercase tracking-wide text-brand-panel-muted">This week</Text>
-                <Text className="text-base font-semibold text-white">{formatPoints(data.money.earned_7d)}</Text>
-              </View>
-              <View className="flex-1 rounded-xl bg-white/5 px-3 py-2">
-                <Text className="text-[11px] uppercase tracking-wide text-brand-panel-muted">Held for review</Text>
-                <Text className="text-base font-semibold text-white">{formatPoints(data.money.pending)}</Text>
-              </View>
-            </View>
-          </View>
-
-          {data.blocked_message ? <Notice tone={data.blocked_reason === 'daily_limit' ? 'info' : 'warning'} message={data.blocked_message} /> : null}
-
-          {data.identity_status !== 'approved' ? (
-            <Pressable onPress={() => router.push('/identity')} className="active:opacity-80">
-              <Card>
-                <View className="flex-row items-center gap-3">
-                  <IconChip icon="shield-checkmark" tone="warning" size="lg" />
-                  <View className="flex-1">
-                    <Text className="text-base font-semibold text-text">Verify your identity</Text>
-                    <Text className="text-sm text-text-muted">Your ID and a selfie, once. Then you can watch.</Text>
-                  </View>
-                  <Text className="text-lg text-text-muted">›</Text>
-                </View>
-              </Card>
-            </Pressable>
-          ) : null}
-
-          <View className="flex-row flex-wrap gap-3">
-            <StatTile
-              label="Today"
-              value={data.daily.limit === null ? String(data.daily.watched_today) : `${data.daily.watched_today} / ${data.daily.limit}`}
-              detail={data.daily.left_today === null ? 'Videos watched' : `${data.daily.left_today} left today`}
-              icon="calendar"
-            />
-            <StatTile label="Waiting" value={String(data.ads_available)} detail={`Up to ${formatPoints(data.rewards_available)}`} icon="film" />
-            <StatTile label="30 days" value={formatPoints(data.money.earned_30d)} detail={`${data.views.last_30_days} videos`} icon="trending-up" />
-            <StatTile label="All time" value={String(data.views.total)} detail="Videos watched" icon="checkmark-done" />
-          </View>
-
-          <Card title="Next for you">
-            {data.next_ad ? (
-              <View className="gap-4">
-                <View className="flex-row items-center gap-3">
-                  <VideoThumb src={data.next_ad.thumbnail_src} size="lg" />
-                  <View className="flex-1 gap-0.5">
-                    <Text numberOfLines={1} className="text-base font-semibold text-text">
-                      {data.next_ad.title}
-                    </Text>
-                    <Text className="text-sm text-text-muted">
-                      {data.next_ad.company_name} · {formatSeconds(data.next_ad.duration_seconds)}
-                    </Text>
-                  </View>
-                  <View className="items-end">
-                    {data.next_ad.multiplier > 1 ? <Text className="text-[11px] font-bold text-accent">{data.next_ad.multiplier}× TODAY</Text> : null}
-                    <Text className={`text-lg font-bold ${data.next_ad.multiplier > 1 ? 'text-accent' : 'text-primary'}`}>
-                      +{formatPoints(data.next_ad.reward_amount)}
-                    </Text>
-                  </View>
-                </View>
-                <Button variant="accent" icon="play" disabled={!data.can_watch} onPress={() => router.push('/watch')}>
-                  Watch now
-                </Button>
-              </View>
-            ) : (
-              <Empty icon="checkmark-done" title="Nothing to watch right now">
-                <Text className="text-center text-sm text-text-muted">New ads show up as advertisers add them.</Text>
-              </Empty>
-            )}
-          </Card>
-
-          {data.activity ? <ActivityChart activity={data.activity} /> : null}
-
-          <Card
-            title="Your last views"
-            right={
-              data.recent_views.length ? (
-                <Text onPress={() => router.push('/earnings')} className="text-sm font-semibold text-primary">
-                  See all
-                </Text>
-              ) : undefined
-            }
-          >
-            {data.recent_views.length === 0 ? (
-              <Empty icon="time" title="No videos yet" />
-            ) : (
-              <View className="gap-4">
-                {data.recent_views.map((v) => (
-                  <ViewRow key={v.id} title={v.ad_title} company={v.company_name} at={v.watched_at} points={v.reward_amount} status={v.payment_status} />
-                ))}
-              </View>
-            )}
-          </Card>
-        </>
-      )}
-    </Screen>
+    </View>
   );
+}
+
+function Centered({ children }: { children: React.ReactNode }) {
+  return <View className="flex-1 items-center justify-center gap-4 px-8">{children}</View>;
 }

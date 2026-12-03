@@ -12,7 +12,7 @@ const icon = (name: IconName, outline: IconName) => {
   return TabIcon;
 };
 
-// The five tabs of the viewer portal (product owner, Nov 2026), in the rAiads colours. Screens opened from a tab
+// The five tabs of the viewer portal (product owner, Nov 2026; Watch = the TikTok-style feed and FIRST since 2026-12-03), in the rAiads colours. Screens opened from a tab
 // (Notifications, Transactions) live one level up, in (app)/_layout.tsx's stack, so they open on top with a back button.
 export default function TabsLayout() {
   const { colors } = useTheme();
@@ -27,8 +27,18 @@ export default function TabsLayout() {
         sceneStyle: { backgroundColor: colors.bg },
       }}
     >
-      <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: icon('home', 'home-outline') }} />
-      <Tabs.Screen name="watch" options={{ title: 'Watch', tabBarIcon: icon('play-circle', 'play-circle-outline') }} />
+      {/* First screen (2026-12-03): the ads, TikTok-style; its tab bar is dark like the feed */}
+      <Tabs.Screen
+        name="index"
+        options={{
+          title: 'Watch',
+          tabBarIcon: icon('play-circle', 'play-circle-outline'),
+          tabBarStyle: { backgroundColor: '#000000', borderTopColor: '#1f2b40' },
+          tabBarActiveTintColor: '#ffffff',
+          tabBarInactiveTintColor: '#8f9cb1',
+        }}
+      />
+      <Tabs.Screen name="home" options={{ title: 'Home', tabBarIcon: icon('home', 'home-outline') }} />
       <Tabs.Screen name="earnings" options={{ title: 'Earnings', tabBarIcon: icon('wallet', 'wallet-outline') }} />
       <Tabs.Screen name="identity" options={{ title: 'Identity', tabBarIcon: icon('shield-checkmark', 'shield-checkmark-outline') }} />
       <Tabs.Screen name="account" options={{ title: 'Account', tabBarIcon: icon('person-circle', 'person-circle-outline') }} />

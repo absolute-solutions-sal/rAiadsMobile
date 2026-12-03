@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "833957779678",
+    "project_id": "raiads",
+    "storage_bucket": "raiads.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:833957779678:android:4c5fe2bbacb6b3a2d60a4f",
+        "android_client_info": {
+          "package_name": "com.raiads.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA0yzFKm6afqW59HiKvT2zMSIxWWBS8DL8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

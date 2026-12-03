@@ -175,6 +175,7 @@ export interface IdentityUploadInput {
   document_number: string
   front: PickedPhoto | null
   back: PickedPhoto | null
+  selfie: PickedPhoto | null // the viewer's face, front camera (required since 2026-12-03)
 }
 export interface PickedPhoto {
   uri: string

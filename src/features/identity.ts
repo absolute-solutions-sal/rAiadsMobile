@@ -59,6 +59,7 @@ export function useUploadIdentity() {
       };
       addPhoto('front', input.front);
       addPhoto('back', input.back);
+      addPhoto('selfie', input.selfie);
       return authApi.upload<MyIdentity>('/api/verifications/me', form);
     },
     onSuccess: () => {

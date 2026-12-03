@@ -58,17 +58,24 @@ src/app/(app)/index.tsx    Home (GET /api/watch/summary): blocked notice, verify
                            change vs the 30 days before), shown by components/ActivityChart.tsx between Next for you and Your last views:
                            two totals (videos / points, tap to switch) and 30 columns drawn with plain Views, tap a
                            column for that day. No chart library. `activity` is optional in the type (older servers)
-src/app/(app)/watch.tsx    Watch ads (GET /api/watch/ads), pull to refresh; tap an ad to play it
+src/app/(app)/(tabs)/index.tsx  WATCH = FIRST TAB (2026-12-03): TikTok-style feed, see "Ad feed" below. Old Home is
+                           (tabs)/home.tsx; (tabs)/watch.tsx removed; (app)/watch.tsx only redirects old /watch links to /
 src/app/(app)/earnings.tsx Earnings: balance, cash-out (GET/POST /api/cashouts[/mine]), last month's views
+                           (cash-outs are sent by Whish Money to the verified mobile number; the /mine note says so)
 src/app/(app)/identity.tsx Identity: status; method upload -> IdentityUploadForm, method didit -> Didit check
 src/components/IdentityUploadForm.tsx  photo upload (Didit off, Nov 2026): type (national ID / passport from
                            /me document_types), name, birth date, nationality, number, front (+ back for an ID) by
                            camera or gallery (expo-image-picker, quality 0.7) -> multipart POST /api/verifications/me
-                           (authApi.upload). A person approves it. 409 errors.document_number = ID used by another account
+                           (authApi.upload). A person approves it. 409 errors.document_number = ID used by another account.
+                           Since 2026-12-03 also a REQUIRED selfie (PhotoField `selfie`: front camera only, no gallery,
+                           portrait preview; field `selfie`, errors.selfie)
 src/app/(app)/account.tsx  Account details and Sign out
 src/components/viewerBits.tsx  PaymentBadge, ViewRow, IDENTITY status labels
 src/components/VideoThumb.tsx   the video's own picture (ad.thumbnail_src from the server, expo-image); play icon if none
-src/components/AdPlayer.tsx  full-screen player (a Modal on the ads screen, not a new page): start -> play -> complete
+src/features/watchSession.ts  useWatchSession(ad, onEarned): camera permission, start, play only while watching, complete
+                           (+ one retry on seconds_left). The old AdPlayer logic; AdPlayer.tsx / .web.tsx were removed
+src/components/FeedAd.tsx   one full-screen feed page (VideoView contain, progress, dark cover, camera corner, earned /
+                           failed cards); FeedAd.web.tsx = poster stand-in; FeedAdParts.tsx = FeedPoster + FeedHeader
 src/components/ui.tsx      shared pieces: Screen (scrollRef), Title, Card, StatTile, Button, Field (right slot), PasswordField,
                            Notice, Badge, Loading, Empty
 src/features/auth.ts       restoreSession, useSignIn, useSignUp, useSignOut
@@ -83,7 +90,9 @@ src/lib/device.ts          X-Device-Id = SHA-256 of ANDROID_ID / iOS identifierF
                            survives reinstalls; random per-install id only as fallback) and X-Device-Platform
 src/components/PhoneCodeField.tsx  "Send code" (POST /api/auth/phone/send-code) + 6-digit SMS code field, on sign-up
                            (phone_code is required by the authServer; test mode: code in the authServer console)
-src/lib/config.ts          EXPO_PUBLIC_AUTH_API_URL, EXPO_PUBLIC_MAIN_API_URL (.env; see .env.example)
+src/lib/config.ts          EXPO_PUBLIC_AUTH_API_URL, EXPO_PUBLIC_MAIN_API_URL (.env; see .env.example). Since 2026-12-03
+                           .env = production https://raiads-auth.raione.net + https://raiads-api.raione.net (LAN lines
+                           kept commented for local tests). EXPO_PUBLIC_* are baked in at build/bundle time
 src/lib/format.ts          formatPoints, formatUsd, formatDateTime, formatSeconds (display only)
 src/types/api.ts           the servers' answers (mirrors rAiads server/authServer routes)
 ```
@@ -101,7 +110,24 @@ src/types/api.ts           the servers' answers (mirrors rAiads server/authServe
 - Every request sends `X-Device-Id` and `X-Device-Platform` (the authServer's risk rules and the main server's
   shared-device check use them). Field errors come back as `{ errors: { field: text } }` and show under each field.
 
-## Watching an ad (Nov 2026)
+## "Linking did not produce an initial navigation state" (2026-12-03)
+Seen on the phone right after the route files changed (feed added, Home renamed). The Android bundle builds fine
+(`npx expo export --platform android`); it came from a stale Metro (started with CI=1, so no file watching, and the old
+IP before .env changed). Fix: stop every Metro, `npx expo start --clear`, then close the app fully and reopen it.
+
+## Ad feed (2026-12-03, product owner: "first page like TikTok")
+
+The first tab (`(tabs)/index.tsx`, title Watch, black tab bar) is a vertical FlatList of full-screen pages from
+`GET /api/watch/ads` (pagingEnabled, snapToInterval = page height, getItemLayout, windowSize 3, onEndReached loads the
+next page; the list keeps first-seen order and only appends, so it never jumps). Only the page on screen AND while the
+tab / app is focused (`useFocusEffect` + `AppState`) is a `<FeedAd>`; the others are posters, so one video and one camera
+run at a time. **Same rules as before** (server clock, camera attention check, no seeking). **New: the viewer may swipe
+away at any time** -> the FeedAd unmounts, no reward, and the ad starts from the beginning next time (a new
+`/start` replaces the open session on the server; half or a quarter watched = nothing). Earned pages stay with
+"You earned +N". "Try again" on a failed page remounts it (`tries` key). Blocked / empty / error states are centred
+pages. Home's "Watch" buttons go to `/`.
+
+## Watching an ad (Nov 2026; now inside FeedAd via features/watchSession.ts)
 
 `AdPlayer`: `POST /api/watch/ads/:id/start` (the server starts its clock and fixes the reward; 403 when blocked:
 identity, VPN, daily limit) -> plays `MAIN_API_URL + ad.video_src` with `nativeControls={false}` (no skipping, no
@@ -159,7 +185,7 @@ checkpoints, too much time away = no reward), so a changed app can't skip it.
   setting: needs a new development build; Light and Dark work without one).
 - Shared UI (`components/ui.tsx`): Logo, Screen, Title, Card, IconChip, StatTile, Button (primary / accent / secondary /
   ghost), Field (icon, focus border), Notice, Badge, Loading, Empty, Segmented.
-- Web preview: `components/AdPlayer.web.tsx` stands in for the player (the camera packages only exist on phones).
+- Web preview: `components/FeedAd.web.tsx` stands in for the player (the camera packages only exist on phones).
 
 ## Double points (Nov 2026)
 
@@ -217,9 +243,20 @@ On a real phone, `localhost` is the phone: set `.env` to the computer's LAN addr
 - Permissions: RECORD_AUDIO, WRITE_EXTERNAL_STORAGE removed (app.json `blockedPermissions` + tools:node="remove" in
   android/app/src/main), SYSTEM_ALERT_WINDOW removed from release builds (android/app/src/release manifest; debug keeps
   it for the dev menu). `allowBackup` false (app.json + manifest): nothing of the app goes into Google backups.
-- Release signing (android/app/build.gradle): the upload key from %USERPROFILE%\.gradle\gradle.properties
+- Release signing: the upload key from %USERPROFILE%\.gradle\gradle.properties
   (RAIADS_UPLOAD_STORE_FILE / _STORE_PASSWORD / _KEY_ALIAS / _KEY_PASSWORD); without them release falls back to the
   debug key with a warning (Play refuses it). EAS cloud builds sign with EAS's key.
+  **2026-12-03:** the hand edit of build.gradle was wiped by `prebuild --clean`, so it now lives in the config plugin
+  `plugins/withReleaseSigning.js` (listed in app.json plugins; idempotent, throws if the template changes). The upload
+  keystore was created the same day: `%USERPROFILE%\.raiads-keys\raiads-upload.jks` (PKCS12, RSA 2048, alias
+  `raiads-upload`, 10000 days, CN=rAiads O=Absolute Solutions SAL C=LB), passwords only in gradle.properties.
+  Upload cert SHA-1 `17:6D:2F:85:AA:C1:B7:B0:21:51:2A:A0:69:55:6D:EC:7C:89:5B:94`. **Back up the .jks + those 4 lines
+  off this PC**; Play App Signing holds the real app key, so a lost upload key can be reset through Play support.
+  `app.json android.versionCode` (1 now) must go up for EVERY Play upload (local builds read it; EAS uses its remote one).
+  Release AAB: `cd android; .\gradlew bundleRelease` -> `android/app/build/outputs/bundle/release/app-release.aab`.
+  **First release AAB built 2026-12-03** (versionCode 1, 1.0.0, 109 MB for all 4 ABIs; Play serves each phone only
+  its own split). Signed with the upload key (checked: `keytool -printcert -jarfile <aab>` -> O=Absolute Solutions SAL,
+  SHA-1 17:6D:2F...). The first release build took ~1 h (native C++ for every ABI); later ones reuse the cache.
 - NOTE: `/android` is git-ignored, so EAS cloud builds regenerate it from app.json: every native setting must live in
   app.json too (done for the above). Local builds use the android/ folder as edited.
 - Account deletion (Google Play rule): POST authServer /api/account/delete-request { password } (website: main server
@@ -230,7 +267,18 @@ On a real phone, `localhost` is the phone: set `.env` to the computer's LAN addr
   detection (authServer), 15-minute access tokens, no console logging in release (__DEV__ only), hashed device id,
   sign-out revokes the refresh token on the server, React Query cache cleared on sign-out, deep link raiads:// only
   returns from Didit (result read server-side), password checks on /api/account are rate limited like login.
-- Still to do at publishing time: HTTPS servers; the privacy policy page (then set EXPO_PUBLIC_PRIVACY_POLICY_URL);
+- **Privacy policy (2026-12-03):** static page on the website, `rAiads/app/public/privacy.html`, served at
+  **https://raiads.raione.net/privacy** (vercel.json rewrite before the SPA catch-all); controller Absolute Solutions
+  SAL, contact support@raione.net. `.env` EXPO_PUBLIC_PRIVACY_POLICY_URL is set to it (Account shows the row). If the
+  app starts collecting something new, update that page too (and Play's Data safety form).
+- **App icon (2026-12-03):** from the product owner's logo files in `rAiads/assets/rAIads/` (`rAIads_icon.svg` = the
+  green "Ai" mark + megaphone on black; full wordmark `rAIads_Logo*.svg/png` with "SMART | ADVERTISING"). Generated by
+  `scripts/make-icons.js`: `icon.png` (iOS + legacy Android), `android-icon-foreground/background/monochrome.png`
+  (adaptive, mark at 60% inside the safe circle, black), `splash-icon.png` (splash on #000000, imageWidth 200),
+  `notification-icon.png` (white only; expo-notifications `icon`, colour `#19E38F`), `favicon.png`, and
+  `assets/store/play-store-icon-512.png` for the Play listing. ios.icon no longer points at Expo's `assets/expo.icon`.
+  NOTE: the in-app `Logo` (components/ui.tsx) and colour tokens still use the website's blue brand; not changed.
+- Still to do at publishing time: HTTPS servers (done 2026-12-03); the privacy policy page (done 2026-12-03);
   Play Integrity (authServer is ready: PLAY_INTEGRITY_PACKAGE=com.raiads.app + GOOGLE_SERVICE_ACCOUNT_B64; the app must
   then send X-Device-Integrity, needs a native module and the Play listing); optional: block screenshots on the
   Identity screen (expo-screen-capture, native rebuild).
@@ -273,6 +321,11 @@ file before (server rules).
   Without it `getExpoPushTokenAsync` fails on Android and push stays off quietly. iOS: APNs key via `eas credentials`.
   Push doesn't work in Expo Go on Android: use the dev / release build.
 - `mainApi.delete` added to src/lib/api.ts.
+- **DONE 2026-12-03:** Firebase project `raiads`; `google-services.json` (package com.raiads.app) in the project root and
+  `expo.android.googleServicesFile` in app.json; FCM V1 key (firebase-adminsdk-fbsvc@raiads) uploaded with
+  `npx eas-cli credentials -p android` (the expo.dev web wizard insists on a keystore first; the CLI doesn't). No keystore
+  on Expo (builds are local). `npx expo prebuild --platform android --clean` regenerated android/ with the
+  google-services plugin; package.json scripts android/ios became `expo run:*`. Next: rebuild + test push.
 
 ## Forgot password (2026-12-02)
 `src/app/(auth)/forgot-password.tsx`, opened by "Forgot password?" under the password on sign in: email / username /
